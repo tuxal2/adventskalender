@@ -31,7 +31,7 @@ else
   sysctl=(systemctl)
 fi
 
-mkdir -p "$qdir" "$envdir" "$datadir/images"
+mkdir -p "$qdir" "$envdir" "$datadir/images" "$datadir/music"
 
 # Vorlage installieren (für Rootless Pfade anpassen)
 tmpl=$qdir/adventskalender@.container
@@ -63,6 +63,8 @@ KALENDER_TZ=Europe/Berlin
 # KALENDER_YEAR=$(date +%Y)
 # 1 = Demo: Datum im Browser simulierbar + Zufallsbilder für fehlende Bilder
 KALENDER_DEMO=0
+# Musik: auto (eigene aus music/, sonst eingebaute Lieder) | builtin | off
+KALENDER_MUSIC=auto
 ENV
 fi
 
@@ -74,5 +76,6 @@ chmod -R a+rX "$datadir"
 echo "✔ Instanz '$name' läuft auf $bind:$port"
 echo "  Bilder:  $datadir/images/01.jpg … 24.jpg"
 echo "  Texte:   $datadir/messages.json (optional)"
+echo "  Musik:   $datadir/music/*.mp3 (optional, sonst eingebaute Lieder)"
 echo "  Config:  $envfile"
 echo "  Status:  ${sysctl[*]} status adventskalender@$name"

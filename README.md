@@ -9,6 +9,7 @@ Bilder, einen eigenen Titel und eine eigene (gemischte) Türchen-Reihenfolge.
 - Frontend: `app/static/` – reines HTML/CSS/JS, Rubbeln per Canvas (Maus & Touch)
 - Türen werden **serverseitig** erst ab dem jeweiligen Dezembertag ausgeliefert
 - Geöffnete Türen merkt sich der Browser (localStorage, pro Instanz)
+- Weihnachtsmusik per Knopf unten rechts – eingebaute Lieder oder eigene Dateien
 
 ## Lokale Demo
 
@@ -55,12 +56,39 @@ instances/
     └── images/…
 ```
 
+## Musik
+
+Unten rechts sitzt ein ♫-Knopf (Musik an/aus, ⏭ nächstes Lied). Die Musik startet nie von
+selbst – Browser erlauben Ton erst nach einem Klick. War sie zuletzt an, läuft sie beim
+ersten Klick bzw. Rubbeln wieder los.
+
+**Eingebaute Lieder** (Standard, wenn keine eigene Musik hinterlegt ist): gemeinfreie
+Melodien, die der Browser live als Spieluhr per WebAudio erzeugt – keine Audiodateien,
+keine Lizenzfragen:
+
+- Stille Nacht
+- Jingle Bells
+- Morgen kommt der Weihnachtsmann
+- Deck the Halls
+- We Wish You a Merry Christmas
+
+Weitere Lieder lassen sich in `app/static/music.js` als Notenfolge ergänzen.
+
+**Eigene Musik** pro Instanz: Dateien nach `<daten>/music/` legen (`.mp3 .ogg .opus .m4a
+.aac .wav .flac`). Sie laufen alphabetisch nacheinander; der Titel kommt aus dem Dateinamen
+(`01_Last_Christmas.mp3` → „Last Christmas"). Achtung bei geschützter Musik: nur verwenden,
+wenn die Rechte geklärt sind (privater Kreis), und nicht ins öffentliche Repo committen –
+`instances/*/music/` ist deshalb in `.gitignore`.
+
+`KALENDER_MUSIC=auto` (Standard) | `builtin` | `off`
+
 ## Instanz-Daten
 
 ```
 <daten>/
 ├── images/01.jpg … 24.jpg   (auch .png .webp .gif .avif; "1.jpg" geht auch)
-└── messages.json            optional: {"1": "Text zu Tag 1", "24": "Frohe Weihnachten!"}
+├── messages.json            optional: {"1": "Text zu Tag 1", "24": "Frohe Weihnachten!"}
+└── music/                   optional: eigene Musik (*.mp3, *.ogg, …)
 ```
 
 Konfiguration per Umgebungsvariablen (Env-Datei):
@@ -74,6 +102,7 @@ Konfiguration per Umgebungsvariablen (Env-Datei):
 | `KALENDER_TZ`      | Europe/Berlin    | Zeitzone für „heute"                            |
 | `KALENDER_DEMO`    | 0                | 1 = Datum simulierbar + Zufallsbilder           |
 | `KALENDER_TODAY`   | –                | festes „heute" (YYYY-MM-DD), Demo-Startdatum    |
+| `KALENDER_MUSIC`   | auto             | auto = eigene Musik, sonst eingebaut; builtin; off |
 | `KALENDER_DATA`    | /data            | Datenverzeichnis                                |
 | `KALENDER_PORT`    | 8080             | Port im Container                               |
 

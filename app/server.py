@@ -9,6 +9,7 @@ Konfiguration ausschließlich über Umgebungsvariablen:
   KALENDER_DATA       Datenverzeichnis                 (Default: /data)
                       erwartet  images/01.jpg … images/24.jpg  (jpg/jpeg/png/webp/gif/avif)
                       optional  messages.json  {"1": "Text zu Tag 1", ...}
+                      optional  music/*.mp3|ogg|opus|m4a|wav  eigene Musik
   KALENDER_YEAR       Jahr des Kalenders               (Default: aktuelles Jahr)
   KALENDER_MONTH      Monat, in dem geöffnet wird      (Default: 12)
   KALENDER_TZ         Zeitzone                         (Default: Europe/Berlin)
@@ -16,6 +17,9 @@ Konfiguration ausschließlich über Umgebungsvariablen:
                       + Zufallsbilder für fehlende Bilder
   KALENDER_TODAY      feste Vorgabe für "heute" (YYYY-MM-DD), z. B. 2026-12-13.
                       Im Demo-Modus Startwert der Simulation.
+  KALENDER_MUSIC      auto    = eigene Musik aus music/, sonst eingebaute Lieder (Default)
+                      builtin = immer die eingebauten Lieder
+                      off     = keine Musik
   KALENDER_HOST       Bind-Adresse                     (Default: 0.0.0.0)
   KALENDER_PORT       Port                             (Default: 8080)
 
@@ -35,11 +39,22 @@ import sys
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+import re
+from urllib.parse import parse_qs, quote, unquote, urlsplit
 from zoneinfo import ZoneInfo
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 IMAGE_EXTS = (".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif")
+AUDIO_TYPES = {
+    ".mp3": "audio/mpeg",
+    ".ogg": "audio/ogg",
+    ".oga": "audio/ogg",
+    ".opus": "audio/ogg",
+    ".m4a": "audio/mp4",
+    ".aac": "audio/aac",
+    ".wav": "audio/wav",
+    ".flac": "audio/flac",
+}
 
 
 def env_bool(name: str, default: bool = False) -> bool:
@@ -60,6 +75,7 @@ class Config:
         self.demo = env_bool("KALENDER_DEMO")
         fixed = os.environ.get("KALENDER_TODAY", "").strip()
         self.fixed_today = dt.date.fromisoformat(fixed) if fixed else None
+        self.music = os.environ.get("KALENDER_MUSIC", "auto").strip().lower()
         self.host = os.environ.get("KALENDER_HOST", "0.0.0.0")
         self.port = int(os.environ.get("KALENDER_PORT", "8080"))
 
@@ -85,6 +101,19 @@ class Config:
                 if p.is_file():
                     return p
         return None
+
+    def music_files(self) -> list[Path]:
+        d = self.data / "music"
+        if not d.is_dir():
+            return []
+        return sorted(p for p in d.iterdir() if p.is_file() and p.suffix.lower() in AUDIO_TYPES)
+
+    def music_mode(self) -> str:
+        if self.music in ("off", "0", "false", "no", "aus"):
+            return "off"
+        if self.music == "builtin":
+            return "builtin"
+        return "custom" if self.music_files() else "builtin"
 
     def messages(self) -> dict[str, str]:
         p = self.data / "messages.json"
@@ -140,6 +169,10 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_json({"ok": True})
         if path == "/api/calendar":
             return self.api_calendar()
+        if path == "/api/music":
+            return self.api_music_list()
+        if path.startswith("/api/music/"):
+            return self.api_music_file(unquote(path.removeprefix("/api/music/")))
         if path.startswith("/api/door/"):
             return self.api_door(path.removeprefix("/api/door/"))
         if path.startswith("/api/"):
@@ -166,6 +199,62 @@ class Handler(SimpleHTTPRequestHandler):
             "demo": CFG.demo,
             "days": days,
         })
+
+    def api_music_list(self) -> None:
+        mode = CFG.music_mode()
+        tracks = []
+        if mode == "custom":
+            for p in CFG.music_files():
+                title = re.sub(r"^\d+[\s._-]*", "", p.stem).replace("_", " ").strip() or p.stem
+                tracks.append({"title": title, "url": f"api/music/{quote(p.name)}"})
+        self.send_json({"mode": mode, "tracks": tracks})
+
+    def api_music_file(self, name: str) -> None:
+        if CFG.music_mode() != "custom":
+            return self.send_json({"error": "not found"}, HTTPStatus.NOT_FOUND)
+        # nur Dateien aus der Liste – kein Path-Traversal möglich
+        match = next((p for p in CFG.music_files() if p.name == name), None)
+        if match is None:
+            return self.send_json({"error": "not found"}, HTTPStatus.NOT_FOUND)
+
+        size = match.stat().st_size
+        start, end = 0, size - 1
+        status = HTTPStatus.OK
+        rng = re.fullmatch(r"bytes=(\d*)-(\d*)", self.headers.get("Range", "").strip())
+        if rng and (rng.group(1) or rng.group(2)):
+            if rng.group(1):
+                start = int(rng.group(1))
+                end = min(int(rng.group(2)), size - 1) if rng.group(2) else size - 1
+            else:  # Suffix: die letzten N Bytes
+                start = max(0, size - int(rng.group(2)))
+            if start > end or start >= size:
+                self.send_response(HTTPStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
+                self.send_header("Content-Range", f"bytes */{size}")
+                self.end_headers()
+                return
+            status = HTTPStatus.PARTIAL_CONTENT
+
+        length = end - start + 1
+        self.send_response(status)
+        self.send_header("Content-Type", AUDIO_TYPES[match.suffix.lower()])
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Length", str(length))
+        if status == HTTPStatus.PARTIAL_CONTENT:
+            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        self.send_header("Cache-Control", "private, max-age=3600")
+        self.end_headers()
+        with match.open("rb") as f:
+            f.seek(start)
+            remaining = length
+            while remaining > 0:
+                chunk = f.read(min(65536, remaining))
+                if not chunk:
+                    break
+                try:
+                    self.wfile.write(chunk)
+                except (BrokenPipeError, ConnectionResetError):
+                    return
+                remaining -= len(chunk)
 
     def api_door(self, raw: str) -> None:
         try:

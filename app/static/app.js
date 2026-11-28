@@ -373,6 +373,62 @@
     tick();
   }
 
+  // ---------- Musik ----------
+  async function setupMusic() {
+    let info;
+    try {
+      info = await fetch("api/music", { cache: "no-store" }).then((r) => r.json());
+    } catch { return; }
+    if (!info || info.mode === "off" || !window.XmasMusic) return;
+
+    const player = info.mode === "custom" && info.tracks.length
+      ? XmasMusic.createFilePlayer(info.tracks)
+      : XmasMusic.createBuiltinPlayer();
+
+    const box = document.getElementById("music");
+    const btn = document.getElementById("music-toggle");
+    const title = document.getElementById("music-title");
+    const PREF = "adventskalender:music";
+    const pref = (v) => { try { if (v === undefined) return localStorage.getItem(PREF); localStorage.setItem(PREF, v); } catch { return null; } };
+
+    const render = () => {
+      box.classList.toggle("on", player.playing);
+      btn.setAttribute("aria-pressed", String(player.playing));
+      btn.title = player.playing ? "Musik aus" : "Musik an";
+      btn.setAttribute("aria-label", btn.title);
+      title.textContent = `♪ ${player.title}`;
+    };
+    player.onTrack(render);
+
+    const start = async () => {
+      try { await player.start(); } catch { toast("Musik konnte nicht gestartet werden"); }
+      render();
+    };
+
+    btn.addEventListener("click", async () => {
+      if (player.playing) { player.stop(); pref("off"); render(); }
+      else { pref("on"); await start(); }
+    });
+    document.getElementById("music-next").addEventListener("click", () => { player.next(); render(); });
+
+    box.hidden = false;
+    render();
+
+    // War Musik zuletzt an: beim ersten Klick/Rubbeln wieder starten
+    // (Browser erlauben Ton erst nach einer Nutzeraktion)
+    if (pref() === "on") {
+      const resume = (e) => {
+        if (box.contains(e.target)) return;
+        removeEventListener("pointerdown", resume, true);
+        removeEventListener("keydown", resume, true);
+        if (!player.playing) start();
+      };
+      addEventListener("pointerdown", resume, true);
+      addEventListener("keydown", resume, true);
+    }
+  }
+
   snow();
   init();
+  setupMusic();
 })();
