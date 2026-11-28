@@ -1,5 +1,7 @@
 # 🎄 Adventskalender zum Freirubbeln
 
+![Screenshot: Demo am 13.12. – geöffnete, gesperrte und eine halb freigerubbelte Tür](docs/screenshot.jpg)
+
 Webanwendung mit 24 Türchen, die man freirubbeln muss. Jede **Instanz** hat eigene
 Bilder, einen eigenen Titel und eine eigene (gemischte) Türchen-Reihenfolge.
 
