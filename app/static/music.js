@@ -80,9 +80,17 @@ window.XmasMusic = (() => {
   }
 
   // ---------- Spieluhr-Synthesizer ----------
-  function createBuiltinPlayer() {
+  function findSong(title) {
+    const t = String(title || "").trim().toLowerCase();
+    return SONGS.findIndex((s) => s.title.toLowerCase() === t);
+  }
+
+  // opts.song: nur dieses eine Lied (in Schleife) – für Musik zu einer Tür
+  function createBuiltinPlayer(opts = {}) {
+    const fixed = opts.song != null ? findSong(opts.song) : -1;
+    if (opts.song != null && fixed < 0) throw new Error(`Unbekanntes Lied: ${opts.song}`);
     let ctx, master, wet;
-    let songIdx = Math.floor(Math.random() * SONGS.length);
+    let songIdx = fixed >= 0 ? fixed : Math.floor(Math.random() * SONGS.length);
     let notes = [], pos = 0, nextTime = 0, timer = null;
     let playing = false;
     const listeners = new Set();
@@ -144,7 +152,7 @@ window.XmasMusic = (() => {
         if (pos >= notes.length) {
           // Pause zwischen den Liedern, dann nächstes
           nextTime += 2.5;
-          loadSong(songIdx + 1);
+          loadSong(fixed >= 0 ? fixed : songIdx + 1);
           continue;
         }
         const n = notes[pos++];
@@ -183,6 +191,14 @@ window.XmasMusic = (() => {
         loadSong(songIdx + 1);
         nextTime = ctx.currentTime + 0.3;
       },
+      dispose() {
+        playing = false;
+        clearInterval(timer);
+        if (!ctx) return;
+        master.gain.setTargetAtTime(0, ctx.currentTime, 0.08);
+        const c = ctx;
+        setTimeout(() => c.close().catch(() => {}), 400);
+      },
     };
   }
 
@@ -214,9 +230,10 @@ window.XmasMusic = (() => {
         playing = true;
       },
       stop() { playing = false; audio.pause(); },
+      dispose() { playing = false; audio.pause(); audio.removeAttribute("src"); audio.load(); },
       next() { load(idx + 1); if (playing) audio.play().catch(() => {}); },
     };
   }
 
-  return { SONGS, createBuiltinPlayer, createFilePlayer };
+  return { SONGS, findSong, createBuiltinPlayer, createFilePlayer };
 })();

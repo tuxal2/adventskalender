@@ -1,10 +1,12 @@
 # Quadlet-Vorlage: eine Instanz pro Kalender.
 #   adventskalender@familie.service  →  Container "adventskalender-familie"
-# Pro Instanz:
-#   /etc/adventskalender/<name>.env           Titel, Jahr, Demo … (siehe app/server.py)
-#   /srv/adventskalender/<name>/images/01.jpg … 24.jpg
-#   /srv/adventskalender/<name>/messages.json (optional)
-#   adventskalender@<name>.container.d/10-port.conf   PublishPort=…
+#
+# Alles Instanzspezifische steht im Drop-in, das deploy/new-instance.sh anlegt:
+#   adventskalender@<name>.container.d/10-instanz.conf
+#     EnvironmentFile=<instanz-ordner>/kalender.env
+#     Volume=<instanz-ordner>:/data:ro,Z
+#     PublishPort=127.0.0.1:<port>:8080
+#
 # Benötigt Podman >= 5.0 (Quadlet-Templates + Drop-ins).
 
 [Unit]
@@ -15,16 +17,12 @@ After=network-online.target
 [Container]
 Image=localhost/adventskalender:latest
 ContainerName=adventskalender-%i
-EnvironmentFile=/etc/adventskalender/%i.env
 Environment=KALENDER_INSTANCE=%i
-Volume=/srv/adventskalender/%i:/data:ro,Z
 ReadOnly=true
 NoNewPrivileges=true
 DropCapability=ALL
 HealthCmd=python3 -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=2)"
 HealthInterval=30s
-# Default-Port, wird pro Instanz per Drop-in überschrieben/ergänzt
-# PublishPort=127.0.0.1:8081:8080
 
 [Service]
 Restart=always

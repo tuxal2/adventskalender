@@ -9,7 +9,9 @@ Konfiguration ausschließlich über Umgebungsvariablen:
   KALENDER_DATA       Datenverzeichnis                 (Default: /data)
                       erwartet  images/01.jpg … images/24.jpg  (jpg/jpeg/png/webp/gif/avif)
                       optional  messages.json  {"1": "Text zu Tag 1", ...}
-                      optional  music/*.mp3|ogg|opus|m4a|wav  eigene Musik
+                      optional  music/*.mp3|ogg|opus|m4a|wav  eigene Hintergrundmusik
+                      optional  door-music/07.mp3 (oder 07_Titel.mp3)  Musik zu Tür 7
+                      optional  door-music.json  {"24": "Stille Nacht"}  eingebautes Lied je Tür
   KALENDER_YEAR       Jahr des Kalenders               (Default: aktuelles Jahr)
   KALENDER_MONTH      Monat, in dem geöffnet wird      (Default: 12)
   KALENDER_TZ         Zeitzone                         (Default: Europe/Berlin)
@@ -55,6 +57,11 @@ AUDIO_TYPES = {
     ".wav": "audio/wav",
     ".flac": "audio/flac",
 }
+
+
+def track_title(p: Path) -> str:
+    """'07_Last_Christmas.mp3' → 'Last Christmas'"""
+    return re.sub(r"^\d+[\s._-]*", "", p.stem).replace("_", " ").strip()
 
 
 def env_bool(name: str, default: bool = False) -> bool:
@@ -115,6 +122,37 @@ class Config:
             return "builtin"
         return "custom" if self.music_files() else "builtin"
 
+    def door_music_file(self, day: int) -> Path | None:
+        d = self.data / "door-music"
+        if not d.is_dir():
+            return None
+        for p in sorted(d.iterdir()):
+            m = re.match(r"^(\d+)(?:[\s._-]|$)", p.stem)
+            if m and int(m.group(1)) == day and p.is_file() and p.suffix.lower() in AUDIO_TYPES:
+                return p
+        return None
+
+    def door_music_map(self) -> dict[str, str]:
+        p = self.data / "door-music.json"
+        if not p.is_file():
+            return {}
+        try:
+            return {str(k): str(v) for k, v in json.loads(p.read_text("utf-8")).items()}
+        except (OSError, ValueError) as exc:
+            print(f"door-music.json nicht lesbar: {exc}", file=sys.stderr)
+            return {}
+
+    def door_music(self, day: int, mapping: dict[str, str]) -> dict | None:
+        """Musik für eine Tür: eigene Datei hat Vorrang vor eingebautem Lied."""
+        if self.music_mode() == "off":
+            return None
+        f = self.door_music_file(day)
+        if f is not None:
+            return {"type": "file", "title": track_title(f) or f"Tür {day}", "url": f"api/door-music/{day}"}
+        if str(day) in mapping:
+            return {"type": "builtin", "title": mapping[str(day)]}
+        return None
+
     def messages(self) -> dict[str, str]:
         p = self.data / "messages.json"
         if not p.is_file():
@@ -173,6 +211,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self.api_music_list()
         if path.startswith("/api/music/"):
             return self.api_music_file(unquote(path.removeprefix("/api/music/")))
+        if path.startswith("/api/door-music/"):
+            return self.api_door_music(path.removeprefix("/api/door-music/"))
         if path.startswith("/api/door/"):
             return self.api_door(path.removeprefix("/api/door/"))
         if path.startswith("/api/"):
@@ -181,6 +221,7 @@ class Handler(SimpleHTTPRequestHandler):
 
     def api_calendar(self) -> None:
         msgs = CFG.messages()
+        music_map = CFG.door_music_map()
         today = CFG.today(self.sim_today)
         days = []
         for day in CFG.door_order():
@@ -189,6 +230,7 @@ class Handler(SimpleHTTPRequestHandler):
                 "day": day,
                 "unlocked": unlocked,
                 "message": msgs.get(str(day)) if unlocked else None,
+                "music": CFG.door_music(day, music_map) if unlocked else None,
             })
         self.send_json({
             "title": CFG.title,
@@ -205,7 +247,7 @@ class Handler(SimpleHTTPRequestHandler):
         tracks = []
         if mode == "custom":
             for p in CFG.music_files():
-                title = re.sub(r"^\d+[\s._-]*", "", p.stem).replace("_", " ").strip() or p.stem
+                title = track_title(p) or p.stem
                 tracks.append({"title": title, "url": f"api/music/{quote(p.name)}"})
         self.send_json({"mode": mode, "tracks": tracks})
 
@@ -216,7 +258,24 @@ class Handler(SimpleHTTPRequestHandler):
         match = next((p for p in CFG.music_files() if p.name == name), None)
         if match is None:
             return self.send_json({"error": "not found"}, HTTPStatus.NOT_FOUND)
+        self.send_audio(match)
 
+    def api_door_music(self, raw: str) -> None:
+        try:
+            day = int(raw)
+        except ValueError:
+            return self.send_json({"error": "bad day"}, HTTPStatus.BAD_REQUEST)
+        if not 1 <= day <= 24:
+            return self.send_json({"error": "bad day"}, HTTPStatus.NOT_FOUND)
+        if not CFG.is_unlocked(day, CFG.today(self.sim_today)):
+            return self.send_json({"error": "Noch nicht! Geduld 🎄"}, HTTPStatus.FORBIDDEN)
+        f = CFG.door_music_file(day) if CFG.music_mode() != "off" else None
+        if f is None:
+            return self.send_json({"error": "not found"}, HTTPStatus.NOT_FOUND)
+        self.send_audio(f)
+
+    def send_audio(self, match: Path) -> None:
+        """Audiodatei mit Range-Unterstützung (Springen im Lied)."""
         size = match.stat().st_size
         start, end = 0, size - 1
         status = HTTPStatus.OK

@@ -200,14 +200,70 @@
     canvas.addEventListener("pointercancel", stop);
   }
 
+  // ---------- Musik zu einer Tür ----------
+  // Hintergrundmusik (wird in setupMusic gesetzt) pausiert, solange Türmusik läuft
+  let bgPlayer = null, renderBg = () => {};
+  let doorPlayer = null, bgWasPlaying = false;
+  const lbMusic = document.getElementById("lb-music");
+  const lbMusicBtn = document.getElementById("lb-music-toggle");
+
+  function renderDoorMusic() {
+    const on = !!doorPlayer && doorPlayer.playing;
+    lbMusicBtn.textContent = on ? "⏸" : "▶";
+    lbMusicBtn.setAttribute("aria-label", on ? "Musik pausieren" : "Musik abspielen");
+  }
+
+  async function startDoorMusic(m) {
+    stopDoorMusic(false);
+    try {
+      doorPlayer = m.type === "file"
+        ? XmasMusic.createFilePlayer([{ title: m.title, url: `${m.url}${qs()}` }])
+        : XmasMusic.createBuiltinPlayer({ song: m.title });
+    } catch (err) {
+      console.warn(err);
+      lbMusic.hidden = true;
+      return;
+    }
+    if (bgPlayer && bgPlayer.playing) {
+      bgWasPlaying = true;
+      bgPlayer.stop();
+      renderBg();
+    }
+    document.getElementById("lb-music-title").textContent = `♪ ${m.title}`;
+    lbMusic.hidden = false;
+    const p = doorPlayer;
+    renderDoorMusic();
+    try { await p.start(); } catch { /* Autoplay blockiert → ▶ anbieten */ }
+    renderDoorMusic();
+  }
+
+  function stopDoorMusic(resumeBg = true) {
+    if (doorPlayer) { doorPlayer.dispose(); doorPlayer = null; }
+    lbMusic.hidden = true;
+    if (resumeBg && bgWasPlaying && bgPlayer) {
+      bgPlayer.start().then(renderBg, renderBg);
+    }
+    if (resumeBg) bgWasPlaying = false;
+  }
+
+  lbMusicBtn.addEventListener("click", async () => {
+    if (!doorPlayer) return;
+    if (doorPlayer.playing) doorPlayer.stop();
+    else { try { await doorPlayer.start(); } catch { /* egal */ } }
+    renderDoorMusic();
+  });
+
   // ---------- Lightbox ----------
   function showDoor(entry, imgSrc) {
     document.getElementById("lb-day").textContent = `${entry.day}. Dezember`;
     document.getElementById("lb-img").src = imgSrc;
     document.getElementById("lb-msg").textContent = entry.message || "";
     lightbox.showModal();
+    if (entry.music) startDoorMusic(entry.music);
+    else lbMusic.hidden = true;
   }
   lightbox.addEventListener("click", (e) => { if (e.target === lightbox) lightbox.close(); });
+  lightbox.addEventListener("close", () => stopDoorMusic());
 
   // ---------- Kalender aufbauen ----------
   function buildDoor(cal, entry) {
@@ -267,6 +323,8 @@
         saveOpened();
         markOpened();
         toast(entry.day === 24 ? "Frohe Weihnachten! 🎁" : `Tür ${entry.day} ist offen! ⭐`);
+        // Tür mit eigener Musik gleich groß öffnen, damit die Musik startet
+        if (entry.music) showDoor(entry, img.currentSrc || src);
       }));
     }
     return door;
@@ -399,6 +457,8 @@
       title.textContent = `♪ ${player.title}`;
     };
     player.onTrack(render);
+    bgPlayer = player;
+    renderBg = render;
 
     const start = async () => {
       try { await player.start(); } catch { toast("Musik konnte nicht gestartet werden"); }
@@ -421,7 +481,7 @@
         if (box.contains(e.target)) return;
         removeEventListener("pointerdown", resume, true);
         removeEventListener("keydown", resume, true);
-        if (!player.playing) start();
+        if (!player.playing && !doorPlayer) start();
       };
       addEventListener("pointerdown", resume, true);
       addEventListener("keydown", resume, true);

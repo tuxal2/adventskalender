@@ -78,9 +78,26 @@ Weitere Lieder lassen sich in `app/static/music.js` als Notenfolge ergänzen.
 .aac .wav .flac`). Sie laufen alphabetisch nacheinander; der Titel kommt aus dem Dateinamen
 (`01_Last_Christmas.mp3` → „Last Christmas"). Achtung bei geschützter Musik: nur verwenden,
 wenn die Rechte geklärt sind (privater Kreis), und nicht ins öffentliche Repo committen –
-`instances/*/music/` ist deshalb in `.gitignore`.
+`instances/*/music/` und `instances/*/door-music/` sind deshalb in `.gitignore`.
 
 `KALENDER_MUSIC=auto` (Standard) | `builtin` | `off`
+
+### Musik zu einzelnen Türen
+
+Eine Tür kann ihr eigenes Lied bekommen. Beim Freirubbeln öffnet sich die Tür dann groß
+und das Lied startet; die Hintergrundmusik pausiert so lange und läuft weiter, sobald das
+Fenster geschlossen wird. Auch beim späteren Anklicken der offenen Tür spielt ihr Lied.
+
+- **Eigene Datei:** `<daten>/door-music/07.mp3` – oder mit Titel `07_Last_Christmas.mp3`
+- **Eingebautes Lied:** `<daten>/door-music.json`
+
+  ```json
+  { "6": "Jingle Bells", "24": "Stille Nacht" }
+  ```
+
+Eine Datei hat Vorrang vor dem Eintrag in `door-music.json`. Die Türmusik wird wie die
+Bilder erst ab dem jeweiligen Tag ausgeliefert. In der Demo hat `familie` Musik an Tür 6
+und 24.
 
 ## Instanz-Daten
 
@@ -88,7 +105,9 @@ wenn die Rechte geklärt sind (privater Kreis), und nicht ins öffentliche Repo 
 <daten>/
 ├── images/01.jpg … 24.jpg   (auch .png .webp .gif .avif; "1.jpg" geht auch)
 ├── messages.json            optional: {"1": "Text zu Tag 1", "24": "Frohe Weihnachten!"}
-└── music/                   optional: eigene Musik (*.mp3, *.ogg, …)
+├── music/                   optional: eigene Hintergrundmusik (*.mp3, *.ogg, …)
+├── door-music/07.mp3        optional: Musik zu einer Tür
+└── door-music.json          optional: {"24": "Stille Nacht"} – eingebautes Lied je Tür
 ```
 
 Konfiguration per Umgebungsvariablen (Env-Datei):
@@ -108,44 +127,73 @@ Konfiguration per Umgebungsvariablen (Env-Datei):
 
 ## Server: Podman Quadlets (Podman ≥ 5.0)
 
-1. Image bauen (auf dem Server, im Repo-Verzeichnis):
-
-   ```bash
-   podman build -t localhost/adventskalender:latest -f Containerfile .
-   ```
-
-2. Instanz anlegen – installiert die Quadlet-Vorlage
-   `deploy/quadlets/adventskalender@.container`, setzt den Port per Drop-in,
-   legt Env-Datei und Datenverzeichnis an und startet den Dienst:
-
-   ```bash
-   sudo deploy/new-instance.sh familie 8081 "Familien-Adventskalender"
-   ```
-
-   ```bash
-   sudo deploy/new-instance.sh freunde 8082 "Adventskalender für Freunde"
-   ```
-
-   Rootless stattdessen mit `ROOTLESS=1 deploy/new-instance.sh …`
-   (dann `loginctl enable-linger $USER` für Autostart).
-
-3. Bilder nach `/srv/adventskalender/<name>/images/` kopieren – fertig.
-   Änderungen an Bildern/Texten wirken sofort, an der Env-Datei nach
-   `systemctl restart adventskalender@<name>`.
-
-Ergebnis auf dem Server:
+Alles Instanzspezifische liegt unter einem frei wählbaren **Basisordner**, z. B.
+`/podman/adventskalender`. Jede Instanz hat dort einen eigenen Ordner mit derselben
+Struktur wie lokal `instances/<name>/` – man kann ihn also 1:1 vorbereiten und kopieren.
+In `/etc/containers/systemd` liegen nur die Quadlet-Dateien (dort sucht Podman sie).
 
 ```
+/podman/adventskalender/
+└── instanzen/
+    ├── familie/
+    │   ├── kalender.env
+    │   ├── images/01.jpg … 24.jpg
+    │   ├── messages.json   music/   door-music/   door-music.json
+    └── freunde/ …
 /etc/containers/systemd/
-├── adventskalender@.container                      Vorlage
+├── adventskalender@.container                              Vorlage (für alle gleich)
 ├── adventskalender@familie.container -> adventskalender@.container
-└── adventskalender@familie.container.d/10-port.conf   PublishPort=127.0.0.1:8081:8080
-/etc/adventskalender/familie.env
-/srv/adventskalender/familie/images/…
+└── adventskalender@familie.container.d/10-instanz.conf     Env-Datei, Volume, Port
 ```
+
+### Instanz anlegen
+
+Image bauen und erste Instanz anlegen (im Repo-Verzeichnis auf dem Server):
+
+```bash
+sudo deploy/new-instance.sh --build --base /podman/adventskalender --name familie --port 8081 --title "Familien-Adventskalender"
+```
+
+Weitere Instanz, Inhalte aus einem lokal vorbereiteten Ordner übernehmen:
+
+```bash
+sudo deploy/new-instance.sh --base /podman/adventskalender --name freunde --port 8082 --from instances/freunde
+```
+
+Instanz-Ordner an beliebiger Stelle statt unter `<base>/instanzen/`:
+
+```bash
+sudo deploy/new-instance.sh --dir /podman/adventskalender/instanzen/familie --name familie --port 8081
+```
+
+| Option              | Bedeutung                                                         |
+|---------------------|-------------------------------------------------------------------|
+| `--base DIR`        | Basisordner, Instanz landet in `DIR/instanzen/<name>`             |
+| `--dir DIR`         | Instanz-Ordner direkt angeben (statt `--base`)                    |
+| `--name NAME`       | Name der Instanz → Dienst `adventskalender@NAME`                  |
+| `--port PORT`       | Port auf dem Host                                                 |
+| `--title TITEL`     | Titel, nur beim ersten Anlegen von `kalender.env`                 |
+| `--bind ADRESSE`    | Bind-Adresse (Default `127.0.0.1`)                                |
+| `--from DIR`        | Inhalte übernehmen, z. B. `instances/familie` (überschreibt nichts) |
+| `--build`           | Image `localhost/adventskalender:latest` vorher bauen             |
+| `--rootless`        | Quadlets nach `~/.config/containers/systemd`, `systemctl --user`  |
+| `--quadlet-dir DIR` | Quadlet-Ordner explizit setzen                                    |
+| `--no-start`        | nur Dateien anlegen, systemd nicht anfassen                       |
+
+Erneuter Aufruf für eine bestehende Instanz ist unproblematisch: Quadlet-Drop-in
+(Port, Pfade) wird neu geschrieben, `kalender.env` und Inhalte bleiben erhalten.
+
+> **Achtung bei `--from instances/…`:** die Demo-Env-Dateien enthalten `KALENDER_DEMO=1`.
+> Für den Echtbetrieb in `kalender.env` auf `0` setzen und `KALENDER_TODAY` entfernen.
+
+Rootless: `--rootless` (ohne sudo) und `loginctl enable-linger $USER` für Autostart.
+
+### Betrieb
+
+- Bilder, Texte, Musik im Instanz-Ordner ändern → wirkt sofort.
+- `kalender.env` ändern → `sudo systemctl restart adventskalender@familie`
+- Image-Update → `podman build …` (oder `--build`), dann `sudo systemctl restart 'adventskalender@*'`
+- Logs → `journalctl -u adventskalender@familie -f`
 
 Die Ports sind standardmäßig nur an `127.0.0.1` gebunden – davor gehört ein
 Reverse-Proxy (Caddy/nginx/Traefik) mit TLS, z. B. `familie.example.org → 127.0.0.1:8081`.
-Als 4. Argument von `new-instance.sh` lässt sich eine andere Bind-Adresse angeben.
-
-Image-Update: neu bauen, dann `systemctl restart 'adventskalender@*'`.

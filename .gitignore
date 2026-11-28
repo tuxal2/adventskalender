@@ -4,3 +4,5 @@ __pycache__/
 # eigene Musik nicht ins (öffentliche) Repo – meist urheberrechtlich geschützt
 instances/*/music/*
 !instances/*/music/.gitkeep
+instances/*/door-music/*
+!instances/*/door-music/.gitkeep

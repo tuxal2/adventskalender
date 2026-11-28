@@ -200,11 +200,22 @@ dialog#lightbox {
   box-shadow: 0 20px 60px rgba(0,0,0,.6);
 }
 dialog#lightbox::backdrop { background: rgba(5, 12, 20, .75); backdrop-filter: blur(3px); }
-#lb-img { display: block; width: 100%; max-height: 72vh; object-fit: contain; border-radius: 10px; background: #000; }
+#lb-img { display: block; width: 100%; max-height: 60vh; object-fit: contain; border-radius: 10px; background: #000; }
 .lb-day {
   font-family: "Mountains of Christmas", Georgia, serif;
   font-size: 2rem; color: var(--red); margin: 0 0 8px;
 }
+.lb-music {
+  display: flex; align-items: center; gap: 10px;
+  margin: 12px 4px 0; color: var(--red-dark); font-weight: 700;
+}
+.lb-music[hidden] { display: none; }
+.lb-music button {
+  width: 36px; height: 36px; border-radius: 50%;
+  border: 0; background: var(--red); color: var(--cream);
+  font-size: 1rem; cursor: pointer; display: grid; place-items: center;
+}
+.lb-music button:hover { background: var(--red-dark); }
 #lb-msg { margin: 12px 4px 4px; font-size: 1.05rem; }
 #lb-msg:empty { display: none; }
 dialog .close {
