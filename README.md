@@ -176,7 +176,8 @@ sudo deploy/new-instance.sh --dir /podman/adventskalender/instanzen/familie --na
 | `--bind ADRESSE`    | Bind-Adresse (Default `127.0.0.1`)                                |
 | `--from DIR`        | Inhalte übernehmen, z. B. `instances/familie` (überschreibt nichts) |
 | `--build`           | Image `localhost/adventskalender:latest` vorher bauen             |
-| `--rootless`        | Quadlets nach `~/.config/containers/systemd`, `systemctl --user`  |
+| `--rootless`        | Quadlets nach `~/.config/containers/systemd`, `systemctl --user` – **Standard ohne root** |
+| `--system`          | Quadlets nach `/etc/containers/systemd` – **Standard mit sudo/root** |
 | `--quadlet-dir DIR` | Quadlet-Ordner explizit setzen                                    |
 | `--no-start`        | nur Dateien anlegen, systemd nicht anfassen                       |
 
@@ -186,14 +187,25 @@ Erneuter Aufruf für eine bestehende Instanz ist unproblematisch: Quadlet-Drop-i
 > **Achtung bei `--from instances/…`:** die Demo-Env-Dateien enthalten `KALENDER_DEMO=1`.
 > Für den Echtbetrieb in `kalender.env` auf `0` setzen und `KALENDER_TODAY` entfernen.
 
-Rootless: `--rootless` (ohne sudo) und `loginctl enable-linger $USER` für Autostart.
+**Rootless oder systemweit?** Das Skript entscheidet nach dem Benutzer: mit `sudo`
+systemweit, als normaler Benutzer rootless (Image, Quadlets und Dienst gehören dann
+diesem Benutzer). Für rootless einmalig Linger aktivieren, sonst stoppt der Kalender
+beim Abmelden – das Skript weist darauf hin:
+
+```bash
+sudo loginctl enable-linger $USER
+```
+
+Rootless-Dienste steuert man mit `systemctl --user …` und `journalctl --user -u …`.
+Der Benutzer muss per SSH/Login angemeldet sein (nicht nur `su`), damit
+`systemctl --user` funktioniert.
 
 ### Betrieb
 
 - Bilder, Texte, Musik im Instanz-Ordner ändern → wirkt sofort.
 - `kalender.env` ändern → `sudo systemctl restart adventskalender@familie`
 - Image-Update → `podman build …` (oder `--build`), dann `sudo systemctl restart 'adventskalender@*'`
-- Logs → `journalctl -u adventskalender@familie -f`
+- Logs → `journalctl -u adventskalender@familie -f` (rootless: `journalctl --user -u …`)
 
 Die Ports sind standardmäßig nur an `127.0.0.1` gebunden – davor gehört ein
 Reverse-Proxy (Caddy/nginx/Traefik) mit TLS, z. B. `familie.example.org → 127.0.0.1:8081`.

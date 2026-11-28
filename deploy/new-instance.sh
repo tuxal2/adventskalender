@@ -29,6 +29,8 @@
 #                      (vorhandene Dateien werden nicht überschrieben)
 #   --build            Container-Image vorher aus diesem Repo bauen
 #   --rootless         Quadlets für den aktuellen Benutzer (~/.config/containers/systemd)
+#                      – Standard, wenn das Skript NICHT als root läuft
+#   --system           systemweite Quadlets (/etc/containers/systemd) – Standard als root
 #   --quadlet-dir DIR  Quadlet-Ordner explizit setzen
 #   --no-start         nur Dateien anlegen, systemd nicht anfassen
 #   -h, --help         diese Hilfe
@@ -40,7 +42,7 @@ usage() { sed -n '2,/^set -euo/{/^set -euo/d;s/^# \{0,1\}//;p}' "$0"; }
 die() { echo "Fehler: $*" >&2; exit 1; }
 
 base="" name="" port="" dir="" title="Adventskalender" bind="127.0.0.1"
-from="" build=0 rootless=0 qdir="" start=1
+from="" build=0 rootless="${ROOTLESS:-}" qdir="" start=1
 
 while [[ $# -gt 0 ]]; do
   case $1 in
@@ -53,6 +55,7 @@ while [[ $# -gt 0 ]]; do
     --from)        from=${2:?}; shift 2 ;;
     --build)       build=1; shift ;;
     --rootless)    rootless=1; shift ;;
+    --system)      rootless=0; shift ;;
     --quadlet-dir) qdir=${2:?}; shift 2 ;;
     --no-start)    start=0; shift ;;
     -h|--help)     usage; exit 0 ;;
@@ -71,6 +74,17 @@ dir=$(realpath -m "$dir")
 [[ $dir != *[[:space:]]* ]] || die "Pfade mit Leerzeichen gehen in Quadlets nicht: $dir"
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(dirname "$here")
+
+# rootless/system automatisch nach Benutzer wählen
+if [[ -z $rootless ]]; then
+  if (( EUID == 0 )); then rootless=0; else rootless=1; fi
+fi
+if (( ! rootless && EUID != 0 )) && [[ -z $qdir ]]; then
+  die "systemweite Quadlets brauchen root – mit sudo starten oder --rootless nutzen"
+fi
+if (( rootless && EUID == 0 )); then
+  echo "Hinweis: --rootless als root – Quadlets landen in $HOME/.config/containers/systemd" >&2
+fi
 
 if [[ -z $qdir ]]; then
   if (( rootless )); then qdir=$HOME/.config/containers/systemd; else qdir=/etc/containers/systemd; fi
@@ -131,6 +145,11 @@ CONF
 
 # --- Start ---------------------------------------------------------------
 if (( start )); then
+  if (( rootless )); then
+    # systemctl --user braucht eine Benutzer-Session (nicht über "su" ohne Login)
+    export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+    [[ -d $XDG_RUNTIME_DIR ]] || die "keine systemd-Benutzersession ($XDG_RUNTIME_DIR fehlt) – per SSH/Login als $(id -un) anmelden oder 'sudo loginctl enable-linger $(id -un)'"
+  fi
   "${sysctl[@]}" daemon-reload
   "${sysctl[@]}" restart "adventskalender@$name.service"
   state=läuft
@@ -138,9 +157,10 @@ else
   state="angelegt (nicht gestartet)"
 fi
 
+mode=$( (( rootless )) && echo "rootless ($(id -un))" || echo system )
 cat <<EOF
 
-✔ Instanz '$name' $state auf $bind:$port
+✔ [$mode] Instanz '$name' $state auf $bind:$port
   Ordner:   $dir
   Config:   $envfile
   Bilder:   $dir/images/01.jpg … 24.jpg
@@ -148,3 +168,13 @@ cat <<EOF
   Quadlet:  $dropin/10-instanz.conf
   Status:   ${sysctl[*]} status adventskalender@$name
 EOF
+
+if (( rootless )) && command -v loginctl >/dev/null \
+   && [[ $(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null) != yes ]]; then
+  cat <<EOF
+
+⚠ Linger ist für $(id -un) aus – der Kalender stoppt beim Abmelden und startet nicht
+  beim Booten. Einmalig aktivieren:
+    sudo loginctl enable-linger $(id -un)
+EOF
+fi
