@@ -1,0 +1,4 @@
+instances/
+deploy/
+.git/
+**/__pycache__/

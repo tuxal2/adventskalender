@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Adventskalender</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎄</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mountains+of+Christmas:wght@700&family=Nunito:wght@400;700&display=swap">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <canvas id="snow" aria-hidden="true"></canvas>
+
+  <header>
+    <h1 id="title">Adventskalender</h1>
+    <p id="subtitle">Rubbel jeden Tag ein Türchen frei!</p>
+  </header>
+
+  <section id="demobar" class="demobar" hidden>
+    <span class="demo-tag">Demo</span>
+    <label for="simdate">Simuliertes Datum</label>
+    <input type="date" id="simdate">
+    <div class="quick">
+      <button type="button" data-date="11-28">28.11.</button>
+      <button type="button" data-date="12-01">1.12.</button>
+      <button type="button" data-date="12-06">6.12.</button>
+      <button type="button" data-date="12-13">13.12.</button>
+      <button type="button" data-date="12-24">24.12.</button>
+      <button type="button" data-date="" title="Datum aus der Konfiguration bzw. echtes Datum">Standard</button>
+    </div>
+  </section>
+
+  <main>
+    <div id="grid" class="grid" aria-live="polite"></div>
+    <p id="error" class="error" hidden></p>
+  </main>
+
+  <footer>
+    <button id="reset" type="button" class="link">Fortschritt zurücksetzen</button>
+  </footer>
+
+  <dialog id="lightbox">
+    <form method="dialog">
+      <button class="close" aria-label="Schließen">×</button>
+    </form>
+    <div class="lb-day" id="lb-day"></div>
+    <img id="lb-img" alt="">
+    <p id="lb-msg"></p>
+  </dialog>
+
+  <div id="toast" class="toast" role="status"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
