@@ -4,7 +4,7 @@
   const grid = document.getElementById("grid");
   const toastEl = document.getElementById("toast");
   const lightbox = document.getElementById("lightbox");
-  const REVEAL_THRESHOLD = 0.5; // ab 50 % freigerubbelt → Tür ganz öffnen
+  const REVEAL_THRESHOLD = 0.65; // ab 65 % freigerubbelt → Tür ganz öffnen
   const BRUSH = 22;             // Pinselradius in CSS-Pixeln
 
   let storageKey = "adventskalender";
