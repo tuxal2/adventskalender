@@ -58,9 +58,9 @@ instances/
 
 ## Musik
 
-Unten rechts sitzt ein ♫-Knopf (Musik an/aus, ⏭ nächstes Lied). Die Musik startet nie von
-selbst – Browser erlauben Ton erst nach einem Klick. War sie zuletzt an, läuft sie beim
-ersten Klick bzw. Rubbeln wieder los.
+Unten rechts sitzt ein ♫-Knopf (Musik an/aus, ⏭ nächstes Lied). Die Musik läuft
+standardmäßig: Erlaubt der Browser Autoplay, startet sie sofort, sonst bei der ersten
+Aktion (Klick, Tippen, Rubbeln, Taste). Wer sie über ♫ ausschaltet, bleibt auf „aus“.
 
 **Eingebaute Lieder** (Standard, wenn keine eigene Musik hinterlegt ist): gemeinfreie
 Melodien, die der Browser live als Spieluhr per WebAudio erzeugt – keine Audiodateien,

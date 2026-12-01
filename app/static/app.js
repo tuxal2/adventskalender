@@ -460,8 +460,8 @@
     bgPlayer = player;
     renderBg = render;
 
-    const start = async () => {
-      try { await player.start(); } catch { toast("Musik konnte nicht gestartet werden"); }
+    const start = async (silent = false) => {
+      try { await player.start(); } catch { if (!silent) toast("Musik konnte nicht gestartet werden"); }
       render();
     };
 
@@ -474,17 +474,25 @@
     box.hidden = false;
     render();
 
-    // War Musik zuletzt an: beim ersten Klick/Rubbeln wieder starten
-    // (Browser erlauben Ton erst nach einer Nutzeraktion)
-    if (pref() === "on") {
-      const resume = (e) => {
-        if (box.contains(e.target)) return;
-        removeEventListener("pointerdown", resume, true);
-        removeEventListener("keydown", resume, true);
-        if (!player.playing && !doorPlayer) start();
-      };
-      addEventListener("pointerdown", resume, true);
-      addEventListener("keydown", resume, true);
+    // Musik läuft standardmäßig – außer der Besucher hat sie ausgeschaltet.
+    // Sofort versuchen; blockiert der Browser Autoplay, startet sie bei der
+    // ersten Nutzeraktion (Klick, Tippen, Taste, Rubbeln).
+    if (pref() !== "off") {
+      const EVENTS = ["pointerdown", "click", "touchend", "keydown"];
+      const unbind = () => EVENTS.forEach((t) => removeEventListener(t, kick, true));
+      function kick(e) {
+        if (e && box.contains(e.target)) return;
+        if (player.playing || pref() === "off") { unbind(); return; }
+        if (doorPlayer) return; // Türmusik hat Vorrang
+        start(true).then(() => {
+          if (!player.playing) return;
+          unbind();
+          // verspätet freigegeben, während Türmusik läuft → warten
+          if (doorPlayer) { player.stop(); bgWasPlaying = true; render(); }
+        });
+      }
+      EVENTS.forEach((t) => addEventListener(t, kick, true));
+      kick();
     }
   }
 
