@@ -204,7 +204,9 @@ Der Benutzer muss per SSH/Login angemeldet sein (nicht nur `su`), damit
 
 - Bilder, Texte, Musik im Instanz-Ordner ändern → wirkt sofort.
 - `kalender.env` ändern → `sudo systemctl restart adventskalender@familie`
-- Image-Update → `podman build …` (oder `--build`), dann `sudo systemctl restart 'adventskalender@*'`
+- Update → `deploy/build.sh --pull`: holt den neuen Stand, baut das Image und startet
+  alle Instanzen neu (rootless/system wie bei `new-instance.sh` automatisch;
+  `--only familie` nur eine Instanz, `--no-restart` nur bauen)
 - Logs → `journalctl -u adventskalender@familie -f` (rootless: `journalctl --user -u …`)
 
 Die Ports sind standardmäßig nur an `127.0.0.1` gebunden – davor gehört ein
